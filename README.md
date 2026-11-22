@@ -57,6 +57,7 @@ then add the module to your MagicMirror's configuration. Here is an example:
 | showMetadata | Whether or not to display the track metadata, i.e. room where it's played, length, volume. The length is left out when there isn't one (TV, live streams) | `true` | No |
 | listenWithPolling | When the default events won't work with the sonos, it is possible to poll the data | `false` | No |
 | pollingTimeout | Polling timeout in millisecond, only workd when `listenWithPolling` is set to `true` | 5000 | No |
+| groupRefreshInterval | How often to check whether speakers were grouped or ungrouped, in milliseconds. Catches regrouping that Sonos didn't announce. `0` turns it off | 60000 | No |
 
 ### TV and tracks without artwork
 

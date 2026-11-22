@@ -50,3 +50,13 @@ test('formatDuration pads seconds and never rolls to :60', () => {
     assert.equal(formatDuration(65), '1:05');
     assert.equal(formatDuration(119.6), '1:59');
 });
+
+test('relative Sonos artwork links point at the speaker, not the mirror', () => {
+    const row = describe({ uri: 'x-sonos-http:song%3a1.mp4', title: 'Song', albumArtURI: '/getaa?s=1&u=abc' }, '10.0.1.209');
+    assert.equal(row.art, 'http://10.0.1.209:1400/getaa?s=1&u=abc');
+});
+
+test('absolute artwork links are used as-is', () => {
+    const row = describe({ uri: 'x-sonos-vli:RINCON_1', title: 'Song', albumArtURI: 'http://10.0.1.211:1400/getaa?v=0' }, '10.0.1.99');
+    assert.equal(row.art, 'http://10.0.1.211:1400/getaa?v=0');
+});

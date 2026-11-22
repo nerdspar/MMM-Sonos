@@ -1,17 +1,25 @@
 const NodeHelper = require('node_helper');
 const { AsyncDeviceDiscovery, Listener: listener } = require('sonos');
+const { topologyKey } = require('./sonos-groups.js');
 
 module.exports = NodeHelper.create({
 
     discovery: null,
     asyncDevice: null,
     config: null,
+    topology: null,      // topologyKey() of the groups currently shown
+    devices: [],         // coordinator devices we attached event handlers to
+    pollTimers: [],      // intervals from setListenersPolling
+    refreshTimer: null,
+    zonesHandlerAttached: false,
 
     init: function () {
         this.discovery = new AsyncDeviceDiscovery();
     },
 
     stop: function () {
+        clearInterval(this.refreshTimer);
+        this.teardownListeners();
         if (listener.isListening()) {
             listener.stopListener().then(() => {
                 this.debugLog('Stopped all listeners to Sonos devices');
@@ -37,10 +45,13 @@ module.exports = NodeHelper.create({
     discoverGroups: function (attempts = 0) {
         if (!this.asyncDevice) {
             this.asyncDevice = this.discovery.discover().then(device => {
-                listener.on('ZonesChanged', () => {
-                    this.debugLog(`Zones have changed. Rediscovering all groups...`);
-                    this.discoverGroups();
-                });
+                if (!this.zonesHandlerAttached) {
+                    this.zonesHandlerAttached = true;
+                    listener.on('ZonesChanged', () => {
+                        this.debugLog(`Zones have changed. Rediscovering all groups...`);
+                        this.discoverGroups();
+                    });
+                }
                 return listener.subscribeTo(device).then(() => device);
             });
         }
@@ -67,7 +78,39 @@ module.exports = NodeHelper.create({
         });
     },
 
+    // Sonos only announces regrouping as an event, and a long-running mirror can
+    // miss it (dropped subscription, speaker asleep), leaving stale groups on
+    // screen. Check the topology on a timer and reload when it has changed.
+    startGroupRefresh: function () {
+        const interval = this.config && this.config.groupRefreshInterval;
+        if (this.refreshTimer || !(interval > 0)) return;
+        this.refreshTimer = setInterval(() => {
+            if (!this.asyncDevice) return;
+            this.asyncDevice
+                .then(device => device.getAllGroups())
+                .then(groups => {
+                    if (topologyKey(groups) !== this.topology) {
+                        this.debugLog(`Groups changed without an event (${topologyKey(groups)}). Reloading...`);
+                        this.setGroups(groups);
+                    }
+                })
+                .catch(error => this.debugLog(`Group refresh failed: ${error.message}`));
+        }, interval);
+    },
+
+    // Drop handlers and polling from the previous set of groups, so old groups
+    // can't keep feeding updates for speakers that have since been regrouped.
+    teardownListeners: function () {
+        this.devices.forEach(device => device.removeAllListeners());
+        this.devices = [];
+        this.pollTimers.forEach(timer => clearInterval(timer));
+        this.pollTimers = [];
+    },
+
     setGroups(groups) {
+        this.topology = topologyKey(groups);
+        this.teardownListeners();
+        this.startGroupRefresh();
         Promise.all(groups.map(group => {
             const sonos = group.CoordinatorDevice();
             return Promise.all([
@@ -106,12 +149,13 @@ module.exports = NodeHelper.create({
             this.debugLog(`Registering listeners for group "${group.Name}" (host "${group.host}")`);
 
             const sonos = group.CoordinatorDevice();
+            this.devices.push(sonos);
             let lastTrack = null;
             let lastVolume = null;
             let lastMute = null;
             let lastState = null;
 
-            setInterval(() => {
+            this.pollTimers.push(setInterval(() => {
                 sonos.currentTrack().then(track => {
                     if (lastTrack && lastTrack.title === track.title && lastTrack.artist === track.artist)
                         return;
@@ -157,7 +201,7 @@ module.exports = NodeHelper.create({
                     });
                 }).catch(() => { });
 
-            }, pollingTimeout);
+            }, pollingTimeout));
         });
     },
 
@@ -166,6 +210,7 @@ module.exports = NodeHelper.create({
             this.debugLog(`Registering listeners for group "${group.Name}" (host "${group.host}")`);
 
             const sonos = group.CoordinatorDevice();
+            this.devices.push(sonos);
 
             sonos.on('Mute', isMuted => {
                 this.debugLog(`[Group ${group.Name} - ${group.host}] Group is ${isMuted ? 'muted' : 'unmuted'}`);

@@ -28,26 +28,37 @@
         return `${Math.floor(total / 60)}:${(total % 60).toString().padStart(2, '0')}`;
     }
 
+    // Sonos often reports artwork as a path on the speaker ("/getaa?..."). Left
+    // relative, the mirror's browser would look for it on the MagicMirror server.
+    function artUrl(uri, host) {
+        if (!uri) return null;
+        if (/^https?:\/\//i.test(uri)) return uri;
+        if (!host) return null;
+        return `http://${host}:1400${uri.startsWith('/') ? '' : '/'}${uri}`;
+    }
+
     // What a row shows for a playing item. `art` is an image URL; `icon` is a
     // feather icon drawn in a tile when there is no artwork.
-    function describe(track) {
+    function describe(track, host) {
         switch (sourceOf(track)) {
             case 'tv':
                 return { source: 'tv', title: 'TV', artist: null, album: null, art: null, icon: 'tv', duration: null };
             case 'vinyl':
                 return { source: 'vinyl', title: 'Record Player', artist: 'Vinyl', album: 'Now Spinning', art: RECORD_PLAYER_ART, icon: null, duration: null };
-            default:
+            default: {
+                const art = artUrl(track.albumArtURI, host);
                 return {
                     source: 'music',
                     title: track.title || '',
                     artist: track.artist || null,
                     album: track.album || null,
-                    art: track.albumArtURI || null,
-                    icon: track.albumArtURI ? null : 'music',
+                    art,
+                    icon: art ? null : 'music',
                     duration: formatDuration(track.duration)
                 };
+            }
         }
     }
 
-    return { sourceOf, formatDuration, describe, TV_URI_PREFIX, RECORD_PLAYER_URI };
+    return { sourceOf, formatDuration, artUrl, describe, TV_URI_PREFIX, RECORD_PLAYER_URI };
 }));

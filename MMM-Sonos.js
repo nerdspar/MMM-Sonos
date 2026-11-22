@@ -7,6 +7,7 @@ Module.register('MMM-Sonos', {
         showMetadata: true,
         listenWithPolling: false,
         pollingTimeout: 5000,
+        groupRefreshInterval: 60000,
         debug: false
     },
 
@@ -19,6 +20,7 @@ Module.register('MMM-Sonos', {
         this.sendSocketNotification('SONOS_START', {
             listenWithPolling: this.config.listenWithPolling,
             pollingTime: this.config.pollingTimeout ?? 5000,
+            groupRefreshInterval: this.config.groupRefreshInterval,
             debug: this.debug
         });
     },
@@ -112,7 +114,7 @@ Module.register('MMM-Sonos', {
     },
 
     renderRow: function (item) {
-        const row = SonosDisplay.describe(item.track);
+        const row = SonosDisplay.describe(item.track, item.group && item.group.host);
 
         const wrapper = document.createElement('div');
         wrapper.className = `sonos-row source-${row.source}`;
