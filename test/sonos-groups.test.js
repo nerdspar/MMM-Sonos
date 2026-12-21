@@ -23,3 +23,20 @@ test('a new coordinator for the same speakers changes the key', () => {
         topologyKey([group('B:2', 'Bathroom', 'Kitchen')])
     );
 });
+
+const { loadGroupItems, hasChanged } = require('../sonos-groups.js');
+
+test('a group whose speaker does not answer is left out, the rest still load', async () => {
+    const groups = [group('A:1', 'Kitchen'), group('B:1', 'Bedroom')];
+    const load = g => g.ID === 'A:1' ? Promise.reject(new Error('timeout')) : Promise.resolve({ group: g, state: 'playing' });
+    const { items, failed } = await loadGroupItems(groups, load);
+    assert.deepEqual(items.map(i => i.group.ID), ['B:1']);
+    assert.deepEqual(failed, ['A:1']);
+});
+
+test('hasChanged treats 0 and false as real values', () => {
+    assert.equal(hasChanged(undefined, 0), true);
+    assert.equal(hasChanged(0, 0), false);
+    assert.equal(hasChanged(false, false), false);
+    assert.equal(hasChanged(30, 31), true);
+});

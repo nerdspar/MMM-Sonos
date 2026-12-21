@@ -14,6 +14,7 @@ Module.register('MMM-Sonos', {
 
     start: function () {
         this.items = {};
+        this.artImages = {}; // artwork <img> by URL, reused across redraws
         this.debug = this.config.debug === true;
         if (this.debug) Log.log('Sonos frontend started');
 
@@ -116,8 +117,15 @@ Module.register('MMM-Sonos', {
 
         const container = document.createElement('div');
         container.className = 'sonos light';
-        container.append(...SonosDisplay.visibleItems(this.items, this.config.maxPlayers)
-            .map(item => this.renderRow(item)));
+        const rows = SonosDisplay.visibleItems(this.items, this.config.maxPlayers)
+            .map(item => this.renderRow(item));
+        container.append(...rows);
+
+        // Forget artwork that is no longer on screen
+        const shown = new Set(rows.map(row => row.dataset.art).filter(Boolean));
+        Object.keys(this.artImages).forEach(url => {
+            if (!shown.has(url)) delete this.artImages[url];
+        });
 
         return container;
     },
@@ -130,9 +138,16 @@ Module.register('MMM-Sonos', {
 
         // Artwork, or an icon tile the same size so every row lines up
         if (row.art) {
-            const art = document.createElement('img');
-            art.src = row.art;
-            art.className = 'album-art';
+            // Reuse the loaded image so a volume or mute change doesn't fetch
+            // the artwork again and flicker.
+            let art = this.artImages[row.art];
+            if (!art) {
+                art = document.createElement('img');
+                art.src = row.art;
+                art.className = 'album-art';
+                this.artImages[row.art] = art;
+            }
+            wrapper.dataset.art = row.art;
             wrapper.appendChild(art);
         } else {
             const tile = document.createElement('div');
@@ -146,15 +161,15 @@ Module.register('MMM-Sonos', {
 
         const track = document.createElement('div');
         track.className = 'track';
-        track.innerHTML = `<strong class="bright ticker">${row.title}</strong>`;
+        track.innerHTML = `<strong class="bright ticker">${SonosDisplay.escapeHtml(row.title)}</strong>`;
         textWrapper.appendChild(track);
 
         const artist = [];
         if (this.config.showArtist && row.artist) {
-            artist.push(`<span class="bright">${row.artist}</span>`);
+            artist.push(`<span class="bright">${SonosDisplay.escapeHtml(row.artist)}</span>`);
         }
         if (this.config.showAlbum && row.album) {
-            artist.push(row.album);
+            artist.push(SonosDisplay.escapeHtml(row.album));
         }
         if (artist.length > 0) {
             const artistElement = document.createElement('div');
@@ -173,7 +188,7 @@ Module.register('MMM-Sonos', {
                 : item.group.Name;
 
             const parts = [
-                `<span>${this.getIcon('speaker', 'dimmed')}&nbsp;<span class="group-name ticker">${groupName}</span></span>`,
+                `<span>${this.getIcon('speaker', 'dimmed')}&nbsp;<span class="group-name ticker">${SonosDisplay.escapeHtml(groupName)}</span></span>`,
                 `<span>${volume}</span>`
             ];
             const length = SonosDisplay.lengthOrSource(item.track, row);

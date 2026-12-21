@@ -1,6 +1,6 @@
 const NodeHelper = require('node_helper');
 const { AsyncDeviceDiscovery, Listener: listener } = require('sonos');
-const { topologyKey } = require('./sonos-groups.js');
+const { topologyKey, loadGroupItems, hasChanged } = require('./sonos-groups.js');
 
 module.exports = NodeHelper.create({
 
@@ -111,36 +111,41 @@ module.exports = NodeHelper.create({
         this.topology = topologyKey(groups);
         this.teardownListeners();
         this.startGroupRefresh();
-        Promise.all(groups.map(group => {
+        loadGroupItems(groups, group => {
             const sonos = group.CoordinatorDevice();
             return Promise.all([
                 sonos.currentTrack(),
                 sonos.getCurrentState(),
                 sonos.getVolume(),
                 sonos.getMuted()
-            ]).then(data => {
-                return {
-                    group,
-                    track: data[0],
-                    state: data[1],
-                    volume: data[2],
-                    isMuted: data[3],
-                };
-            });
-        })).then(items => {
+            ]).then(data => ({
+                group,
+                track: data[0],
+                state: data[1],
+                volume: data[2],
+                isMuted: data[3],
+            }));
+        }).then(({ items, failed, errors }) => {
+            if (failed.length > 0) {
+                console.error(`[MMM-Sonos] Couldn't reach ${failed.length} group(s) (${errors.map(e => e.message).join('; ')}). Showing the rest; retrying on the next group check.`);
+                // Forget the topology so the next group check reloads everything.
+                this.topology = null;
+            }
             this.sendSocketNotification('SET_SONOS_GROUPS', items.reduce((map, item) => {
                 map[item.group.ID] = item;
                 return map;
             }, {}));
-            return items;
-        }).then(groups => {
+            const loaded = items.map(item => item.group);
             if (this.config && this.config.listenWithPolling) {
                 this.debugLog("Listening with polling");
-                this.setListenersPolling(groups.map(item => item.group), this.config.pollingTime);
+                this.setListenersPolling(loaded, this.config.pollingTime);
             } else {
                 this.debugLog("Listening with events");
-                this.setListeners(groups.map(item => item.group));
+                this.setListeners(loaded);
             }
+        }).catch(error => {
+            console.error(`[MMM-Sonos] Failed to load groups: ${error.message}`);
+            this.topology = null;
         });
     },
 
@@ -150,17 +155,18 @@ module.exports = NodeHelper.create({
 
             const sonos = group.CoordinatorDevice();
             this.devices.push(sonos);
-            let lastTrack = null;
-            let lastVolume = null;
-            let lastMute = null;
-            let lastState = null;
+            let lastTrack;
+            let lastVolume;
+            let lastMute;
+            let lastState;
 
             this.pollTimers.push(setInterval(() => {
                 sonos.currentTrack().then(track => {
-                    if (lastTrack && lastTrack.title === track.title && lastTrack.artist === track.artist)
+                    const trackKey = `${track.uri}|${track.title}|${track.artist}`;
+                    if (!hasChanged(lastTrack, trackKey))
                         return;
                     this.debugLog(`[Group ${group.Name} - ${group.host}] Track changed to "${track.title}" by "${track.artist}"`);
-                    lastTrack = track;
+                    lastTrack = trackKey;
                     this.sendSocketNotification('SET_SONOS_CURRENT_TRACK', {
                         group,
                         track
@@ -168,7 +174,7 @@ module.exports = NodeHelper.create({
                 }).catch(() => { });
 
                 sonos.getVolume().then(volume => {
-                    if (lastVolume && lastVolume === volume)
+                    if (!hasChanged(lastVolume, volume))
                         return;
                     this.debugLog(`[Group ${group.Name} - ${group.host}] Volume changed to "${volume}"`);
                     lastVolume = volume;
@@ -180,7 +186,7 @@ module.exports = NodeHelper.create({
 
                 sonos.getMuted().then(isMuted => {
                     const currentIsMuted = isMuted ? 'muted' : 'unmuted';
-                    if (lastMute && lastMute === currentIsMuted)
+                    if (!hasChanged(lastMute, currentIsMuted))
                         return;
                     this.debugLog(`[Group ${group.Name} - ${group.host}] Group is ${currentIsMuted}`);
                     lastMute = currentIsMuted;
@@ -191,7 +197,7 @@ module.exports = NodeHelper.create({
                 }).catch(() => { });
 
                 sonos.getCurrentState().then(state => {
-                    if (lastState && lastState === state)
+                    if (!hasChanged(lastState, state))
                         return;
                     this.debugLog(`[Group ${group.Name} - ${group.host}] Play state change to "${state}"`);
                     lastState = state;

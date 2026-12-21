@@ -90,6 +90,17 @@
         }
     }
 
+    // Track titles and names come from music services and can contain < or &.
+    function escapeHtml(text) {
+        if (text === null || text === undefined) return '';
+        return String(text)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
     // What fills the length slot in the room/volume line: the length when there
     // is one, otherwise where the sound comes from ("Line-in", "TV"...).
     function lengthOrSource(track, row) {
@@ -109,5 +120,5 @@
         return maxPlayers > 0 ? playing.slice(0, maxPlayers) : playing;
     }
 
-    return { sourceOf, streamKind, formatDuration, artUrl, describe, lengthOrSource, visibleItems, TV_URI_PREFIX, RECORD_PLAYER_URI };
+    return { escapeHtml, sourceOf, streamKind, formatDuration, artUrl, describe, lengthOrSource, visibleItems, TV_URI_PREFIX, RECORD_PLAYER_URI };
 }));

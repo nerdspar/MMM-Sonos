@@ -97,3 +97,11 @@ test('maxPlayers keeps the most recently started player', () => {
     assert.deepEqual(visibleItems(items, 0).map(i => i.group.ID), ['b', 'c', 'a']);
     assert.deepEqual(visibleItems(items).map(i => i.group.ID), ['b', 'c', 'a']);
 });
+
+const { escapeHtml } = require('../sonos-display.js');
+
+test('track text is escaped so < and & show as written', () => {
+    assert.equal(escapeHtml('Rock & Roll <Live>'), 'Rock &amp; Roll &lt;Live&gt;');
+    assert.equal(escapeHtml('"Quoted" \'single\''), '&quot;Quoted&quot; &#39;single&#39;');
+    assert.equal(escapeHtml(null), '');
+});

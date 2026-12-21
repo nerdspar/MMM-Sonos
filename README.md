@@ -13,7 +13,7 @@ Clone this module into your MagicMirror's `modules` directory and install depend
 
 ```sh
 cd modules
-git clone https://github.com/tbouron/MMM-Sonos
+git clone https://github.com/nerdspar/MMM-Sonos
 cd MMM-Sonos
 npm i
 ```
@@ -38,7 +38,8 @@ then add the module to your MagicMirror's configuration. Here is an example:
                 showFullGroupName: Boolean,
                 showArtist: Boolean,
                 showAlbum: Boolean,
-                showMetadata: Boolean
+                showMetadata: Boolean,
+                maxPlayers: Number,
                 debug: false
             }
         }
