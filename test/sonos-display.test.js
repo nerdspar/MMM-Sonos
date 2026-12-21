@@ -60,3 +60,40 @@ test('absolute artwork links are used as-is', () => {
     const row = describe({ uri: 'x-sonos-vli:RINCON_1', title: 'Song', albumArtURI: 'http://10.0.1.211:1400/getaa?v=0' }, '10.0.1.99');
     assert.equal(row.art, 'http://10.0.1.211:1400/getaa?v=0');
 });
+
+const { lengthOrSource, visibleItems, streamKind } = require('../sonos-display.js');
+const slot = track => lengthOrSource(track, describe(track, '10.0.1.2'));
+
+test('line-in says Line-in where the length would be', () => {
+    const track = { uri: 'x-rincon-stream:RINCON_000E58123456701400', title: '', duration: 0 };
+    assert.equal(sourceOf(track), 'line-in');
+    assert.equal(describe(track).title, 'Line-in');
+    assert.equal(describe(track).icon, 'log-in');
+    assert.deepEqual(slot(track), { text: 'Line-in', icon: 'log-in' });
+});
+
+test('TV, vinyl, AirPlay and radio name their source instead of a blank length', () => {
+    assert.equal(slot(tvTrack).text, 'TV');
+    assert.equal(slot({ uri: RECORD_PLAYER_URI }).text, 'Vinyl');
+    assert.equal(slot({ uri: 'x-sonos-vli:RINCON_1:2,airplay:abc', title: 'Song' }).text, 'AirPlay');
+    assert.equal(slot({ uri: 'x-sonosapi-stream:s1234?sid=254', title: 'KEXP' }).text, 'Radio');
+    assert.equal(streamKind({ uri: 'x-sonos-http:other', title: 'x' }), 'live');
+});
+
+test('a track with a length still shows the length', () => {
+    assert.deepEqual(slot({ uri: 'x-sonos-spotify:abc', title: 'So What', duration: 562 }), { text: '9:22', icon: 'activity' });
+});
+
+const item = (id, state, playingSince) => ({ group: { ID: id }, state, track: { title: id }, playingSince });
+
+test('visibleItems keeps only playing groups with a track', () => {
+    const items = { a: item('a', 'playing', 1), b: item('b', 'paused', null), c: { ...item('c', 'playing', 2), track: null } };
+    assert.deepEqual(visibleItems(items, 0).map(i => i.group.ID), ['a']);
+});
+
+test('maxPlayers keeps the most recently started player', () => {
+    const items = { a: item('a', 'playing', 100), b: item('b', 'playing', 300), c: item('c', 'playing', 200) };
+    assert.deepEqual(visibleItems(items, 1).map(i => i.group.ID), ['b']);
+    assert.deepEqual(visibleItems(items, 0).map(i => i.group.ID), ['b', 'c', 'a']);
+    assert.deepEqual(visibleItems(items).map(i => i.group.ID), ['b', 'c', 'a']);
+});

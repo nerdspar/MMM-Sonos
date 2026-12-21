@@ -8,12 +8,12 @@ Module.register('MMM-Sonos', {
         listenWithPolling: false,
         pollingTimeout: 5000,
         groupRefreshInterval: 60000,
+        maxPlayers: 0,
         debug: false
     },
 
-    items: {},
-
     start: function () {
+        this.items = {};
         this.debug = this.config.debug === true;
         if (this.debug) Log.log('Sonos frontend started');
 
@@ -41,6 +41,12 @@ Module.register('MMM-Sonos', {
 
         switch (id) {
             case 'SET_SONOS_GROUPS':
+                Object.values(payload).forEach(item => {
+                    const previous = this.items[item.group.ID];
+                    if (item.state === 'playing') {
+                        item.playingSince = (previous && previous.playingSince) || Date.now();
+                    }
+                });
                 this.items = payload;
                 this.updateDom(this.config.animationSpeed);
                 break;
@@ -82,7 +88,11 @@ Module.register('MMM-Sonos', {
                     this.items[payload.group.ID] = {
                         ...this.items[payload.group.ID],
                         group: payload.group,
-                        state: payload.state
+                        state: payload.state,
+                        // When this group started playing, so maxPlayers keeps the newest one
+                        playingSince: payload.state === 'playing'
+                            ? (this.items[payload.group.ID].state === 'playing' ? this.items[payload.group.ID].playingSince : Date.now())
+                            : null
                     };
                     this.updateDom(this.config.animationSpeed);
                 }
@@ -106,8 +116,7 @@ Module.register('MMM-Sonos', {
 
         const container = document.createElement('div');
         container.className = 'sonos light';
-        container.append(...Object.values(this.items)
-            .filter(item => item.state === 'playing' && item.track)
+        container.append(...SonosDisplay.visibleItems(this.items, this.config.maxPlayers)
             .map(item => this.renderRow(item)));
 
         return container;
@@ -167,9 +176,8 @@ Module.register('MMM-Sonos', {
                 `<span>${this.getIcon('speaker', 'dimmed')}&nbsp;<span class="group-name ticker">${groupName}</span></span>`,
                 `<span>${volume}</span>`
             ];
-            if (row.duration) {
-                parts.push(`<span>${this.getIcon('activity', 'dimmed')}&nbsp;<span>${row.duration}</span></span>`);
-            }
+            const length = SonosDisplay.lengthOrSource(item.track, row);
+            parts.push(`<span>${this.getIcon(length.icon, 'dimmed')}&nbsp;<span>${length.text}</span></span>`);
 
             const metadata = document.createElement('div');
             metadata.className = 'metadata small normal';
